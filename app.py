@@ -73,6 +73,13 @@ header[data-testid="stHeader"], [data-testid="stToolbar"], #MainMenu, footer, [d
 
 CONFIG = {"displayModeBar": False}
 
+ACTIONS = {
+    "Apple (AAPL)": dict(code="AAPL", dev="$", S0=352.27, K=350.0, jours=100, sig=26.92, r=4.16, q=0.30,
+                         note="Apple, Yahoo Finance, 9 décembre 2026. Taux : bons du Trésor américains."),
+    "Attijariwafa Bank (ATW)": dict(code="ATW", dev="MAD", S0=537.00, K=540.0, jours=100, sig=13.66, r=2.75, q=0.00,
+                         note="Attijariwafa Bank, Kaggle, cours du 29 août 2024. σ sur un an, r = taux directeur de Bank Al-Maghrib, aucun dividende avant l'échéance."),
+}
+
 
 def style(fig, h=400):
     fig.update_layout(template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", height=h,
@@ -91,19 +98,22 @@ gauche, droite = st.columns([1, 2.1], gap="large")
 
 with gauche:
     with st.container(border=True):
+        action = st.selectbox("Action", list(ACTIONS), label_visibility="collapsed")
+        P = ACTIONS[action]
+        dev, code = P["dev"], P["code"]
         type_option = st.radio("Type d'option", ["Call", "Put"], horizontal=True, label_visibility="collapsed")
         st.markdown('<p class="section">Contrat</p>', unsafe_allow_html=True)
-        K = st.slider("Prix d'exercice K ($)", 50.0, 700.0, 350.0, 1.0)
-        jours = st.slider("Maturité (jours)", 1, 730, 100)
+        K = st.slider(f"Prix d'exercice K ({dev})", 50.0, 700.0, P["K"], 1.0, key=f"K_{code}")
+        jours = st.slider("Maturité (jours)", 1, 730, P["jours"], key=f"j_{code}")
         st.markdown('<p class="section">Marché</p>', unsafe_allow_html=True)
-        S0 = st.slider("Prix de l'action S₀ ($)", 50.0, 600.0, 352.27, 0.01)
-        sig_pct = st.slider("Volatilité σ (%)", 1.0, 100.0, 26.92, 0.01)
-        r_pct = st.slider("Taux sans risque r (%)", 0.0, 15.0, 4.16, 0.01)
-        q_pct = st.slider("Dividende q (%)", 0.0, 10.0, 0.30, 0.01)
+        S0 = st.slider(f"Prix de l'action S₀ ({dev})", 50.0, 700.0, P["S0"], 0.01, key=f"S_{code}")
+        sig_pct = st.slider("Volatilité σ (%)", 1.0, 100.0, P["sig"], 0.01, key=f"s_{code}")
+        r_pct = st.slider("Taux sans risque r (%)", 0.0, 15.0, P["r"], 0.01, key=f"r_{code}")
+        q_pct = st.slider("Dividende q (%)", 0.0, 10.0, P["q"], 0.01, key=f"q_{code}")
         st.markdown('<p class="section">Simulation</p>', unsafe_allow_html=True)
         N = st.select_slider("Nombre de simulations N", [1_000, 10_000, 100_000, 1_000_000], value=100_000,
                              format_func=lambda v: f"{v:,}".replace(",", " "))
-        st.markdown('<p class="note">Valeurs de départ : Apple (AAPL), Yahoo Finance, 9 décembre 2026.</p>', unsafe_allow_html=True)
+        st.markdown(f'<p class="note">Valeurs de départ : {P["note"]}</p>', unsafe_allow_html=True)
 
 sigma, r, q, T = sig_pct / 100, r_pct / 100, q_pct / 100, jours / 365
 disc = np.exp(-r * T)
@@ -140,7 +150,7 @@ dans_ic = abs(prix_mc - prix_bs) <= demi_ic
 # Barre du haut
 nav.markdown(f"""<div class="nav">
   <div class="brand">MONTE<i>·</i>CARLO LAB</div>
-  <div class="chips"><span class="chip"><span class="live"></span>AAPL <b>{S0:.2f} $</b></span>
+  <div class="chips"><span class="chip"><span class="live"></span>{code} <b>{S0:.2f} {dev}</b></span>
   <span class="chip">{type_option} · K <b>{K:.0f}</b></span><span class="chip">σ <b>{sig_pct:.2f} %</b></span>
   <span class="chip">T <b>{jours} j</b></span><span class="chip">N <b>{N:,}</b></span></div>
 </div>""".replace(",", " "), unsafe_allow_html=True)
@@ -153,7 +163,7 @@ with droite:
     pos = lambda v: f"{(v - a) / (b - a) * 100:.2f}%"
     st.markdown(f"""
 <div class="label">Prix Monte-Carlo du {type_option.lower()}</div>
-<div class="prix">{prix_mc:.2f}<small>± {demi_ic:.3f} $</small></div>
+<div class="prix">{prix_mc:.2f}<small>± {demi_ic:.3f} {dev}</small></div>
 <div class="icbar"><div class="axe"></div>
   <div class="ic" style="left:{pos(prix_mc - demi_ic)}; width:calc({pos(prix_mc + demi_ic)} - {pos(prix_mc - demi_ic)})"></div>
   <div class="bs" style="left:{pos(prix_bs)}"></div>
@@ -162,17 +172,21 @@ with droite:
 </div>
 <div class="note">Barre verte : intervalle de confiance à 95 %. Trait rouge : prix exact de Black-Scholes.</div>
 <div class="stats">
-  <div><span>Black-Scholes</span><b class="rouge">{prix_bs:.3f} $</b></div>
-  <div><span>Écart MC − BS</span><b class="{'vert' if dans_ic else 'rouge'}">{prix_mc - prix_bs:+.3f} $</b></div>
+  <div><span>Black-Scholes</span><b class="rouge">{prix_bs:.3f} {dev}</b></div>
+  <div><span>Écart MC − BS</span><b class="{'vert' if dans_ic else 'rouge'}">{prix_mc - prix_bs:+.3f} {dev}</b></div>
   <div><span>Probabilité d'exercice</span><b>{np.mean(gains > 0):.1%}</b> <span>théorie {p_ex:.1%}</span></div>
 </div>""", unsafe_allow_html=True)
 
-    if abs(S0 - 352.27) < 1e-9 and K == 350 and jours == 100:
+    if code == "AAPL" and abs(S0 - 352.27) < 1e-9 and K == 350 and jours == 100:
         marche = ("<b>Marché réel (Yahoo, 9 déc. 2026) : 22,83 $</b>, fourchette 22,45 – 23,20. "
                   "Avec σ = 27,07 % (volatilité implicite), Monte-Carlo retrouve ce prix."
                   if type_option == "Call" else
                   "<b>Marché réel (Yahoo, 9 déc. 2026) : 16,48 $</b>, fourchette 16,25 – 16,70. Volatilité implicite : 26,50 %.")
         st.markdown(f'<div class="marche">{marche}</div>', unsafe_allow_html=True)
+    elif code == "ATW":
+        st.markdown('<div class="marche"><b>Pas de marché d\'options à la Bourse de Casablanca.</b> Aucun prix ne peut être lu : '
+                    'la simulation est le seul moyen d\'obtenir un prix (théorique). Volatilité deux fois plus faible qu\'Apple, '
+                    'donc option moins chère : environ 2,9 % du cours contre 6,4 % pour Apple.</div>', unsafe_allow_html=True)
 
     # Graphique de convergence sous le prix
     n = np.arange(1, N + 1)
@@ -187,7 +201,7 @@ with droite:
     fig.add_hline(y=prix_bs, line_dash="dot", line_color=ROUGE, line_width=2,
                   annotation_text=f"Black-Scholes {prix_bs:.2f}", annotation_font_color=ROUGE)
     fig.update_xaxes(type="log", title="Nombre de simulations (échelle log)")
-    fig.update_yaxes(title="Prix ($)")
+    fig.update_yaxes(title=f"Prix ({dev})")
     st.plotly_chart(style(fig, 330), width="stretch", config=CONFIG)
 
 # =====================================================================
@@ -207,7 +221,7 @@ with t1:
         fig2.update_layout(barmode="overlay", bargap=0.04, title=dict(text="Prix final de l'action S_T", font=dict(color=TEXTE, size=16)))
         fig2.update_layout(legend=dict(x=1, xanchor="right", y=1.12))
         fig2.add_vline(x=K, line_color=ROUGE, line_width=2, annotation_text=f"K = {K:.0f}", annotation_font_color=ROUGE)
-        fig2.update_xaxes(title="S_T ($)")
+        fig2.update_xaxes(title=f"S_T ({dev})")
         st.plotly_chart(style(fig2, 380).update_layout(legend=dict(x=1, xanchor="right", y=1.12)), width="stretch", config=CONFIG)
     with g2:
         n_pas = max(jours, 2)
@@ -222,7 +236,7 @@ with t1:
         fig3.add_hline(y=K, line_dash="dot", line_color=ROUGE, line_width=2, annotation_text="K", annotation_font_color=ROUGE)
         fig3.update_layout(title=dict(text="Trajectoires risque-neutres", font=dict(color=TEXTE, size=16)))
         fig3.update_xaxes(title="Jours")
-        fig3.update_yaxes(title="Prix ($)")
+        fig3.update_yaxes(title=f"Prix ({dev})")
         st.plotly_chart(style(fig3, 380), width="stretch", config=CONFIG)
     st.markdown('<p class="note">En vert : scénarios où l\'option est exercée à l\'échéance.</p>', unsafe_allow_html=True)
 
@@ -240,14 +254,14 @@ with t2:
     demis = [1.96 * np.sqrt(v / N) for v in (v_brut, v_anti, v_ctrl)]
     gv = [1, v_brut / v_anti, v_brut / v_ctrl]
     st.markdown('<div class="cartes">' + "".join(
-        f'<div class="carte{" accent" if i == int(np.argmax(gv)) else ""}"><span>{nm}</span><b>{p:.3f} $</b>'
+        f'<div class="carte{" accent" if i == int(np.argmax(gv)) else ""}"><span>{nm}</span><b>{p:.3f} {dev}</b>'
         f'<em>± {d:.3f} · gain × {g:.1f}</em></div>' for i, (nm, p, d, g) in enumerate(zip(noms, prix, demis, gv))) + '</div>',
         unsafe_allow_html=True)
     fig4 = go.Figure()
     fig4.add_trace(go.Scatter(x=prix, y=noms, mode="markers", marker=dict(size=14, color=VERT),
                               error_x=dict(type="data", array=demis, color=VERT, thickness=4, width=0), showlegend=False))
     fig4.add_vline(x=prix_bs, line_dash="dot", line_color=ROUGE, line_width=2, annotation_text="Black-Scholes", annotation_font_color=ROUGE)
-    fig4.update_xaxes(title="Prix ($) et intervalle de confiance à 95 %")
+    fig4.update_xaxes(title=f"Prix ({dev}) et intervalle de confiance à 95 %")
     st.plotly_chart(style(fig4, 300), width="stretch", config=CONFIG)
     st.markdown('<p class="note">Même nombre de simulations, intervalle plus court. Essayez K = 250 : le gain de la variable de contrôle dépasse × 1 000.</p>',
                 unsafe_allow_html=True)
@@ -271,10 +285,10 @@ with t3:
     st.markdown('<p class="note">Le gain dépend de la moyenne des cours quotidiens jusqu\'à l\'échéance : '
                 'il n\'existe pas de formule exacte, seule la simulation donne le prix.</p>', unsafe_allow_html=True)
     st.markdown(f"""<div class="cartes">
-<div class="carte"><span>Monte-Carlo brut</span><b>{A.mean():.3f} $</b><em>± {1.96 * A.std(ddof=1) / np.sqrt(M):.3f}</em></div>
-<div class="carte accent"><span>Avec variable de contrôle</span><b>{Ac.mean():.3f} $</b><em>± {1.96 * Ac.std(ddof=1) / np.sqrt(M):.4f}</em></div>
+<div class="carte"><span>Monte-Carlo brut</span><b>{A.mean():.3f} {dev}</b><em>± {1.96 * A.std(ddof=1) / np.sqrt(M):.3f}</em></div>
+<div class="carte accent"><span>Avec variable de contrôle</span><b>{Ac.mean():.3f} {dev}</b><em>± {1.96 * Ac.std(ddof=1) / np.sqrt(M):.4f}</em></div>
 <div class="carte"><span>Gain de variance</span><b>× {A.var(ddof=1) / Ac.var(ddof=1):.0f}</b><em>contrôle : asiatique géométrique</em></div>
-<div class="carte"><span>Option européenne</span><b>{prix_bs:.3f} $</b><em>Black-Scholes</em></div>
+<div class="carte"><span>Option européenne</span><b>{prix_bs:.3f} {dev}</b><em>Black-Scholes</em></div>
 </div>""".replace("×  ", "× "), unsafe_allow_html=True)
     jours_axe = np.arange(n_j + 1)
     fig5 = go.Figure()
@@ -283,7 +297,7 @@ with t3:
                               name="Moyenne des cours", line=dict(color=VERT, width=3)))
     fig5.add_hline(y=K, line_dash="dot", line_color=ROUGE, line_width=2, annotation_text="K", annotation_font_color=ROUGE)
     fig5.update_xaxes(title="Jours de bourse")
-    fig5.update_yaxes(title="Prix ($)")
+    fig5.update_yaxes(title=f"Prix ({dev})")
     st.plotly_chart(style(fig5, 340), width="stretch", config=CONFIG)
 
 with t4:
