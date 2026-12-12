@@ -23,6 +23,7 @@ header[data-testid="stHeader"], [data-testid="stToolbar"], #MainMenu, footer, [d
         border-bottom: 1px solid {BORD}; padding-bottom: 14px; margin-bottom: 22px; }}
 .brand {{ font-family: 'JetBrains Mono', monospace; font-weight: 800; font-size: 1.35rem; color: {TEXTE}; letter-spacing: -0.02em; }}
 .brand i {{ font-style: normal; color: {VERT}; }}
+.sous-titre {{ font-size: .85rem; color: {GRIS}; margin-top: 2px; }}
 .chips {{ display: flex; gap: 8px; flex-wrap: wrap; }}
 .chip {{ font-family: 'JetBrains Mono', monospace; font-size: .82rem; color: #AEB9C6; border: 1px solid {BORD};
          border-radius: 999px; padding: 4px 12px; background: {FOND_CARTE}; }}
@@ -149,7 +150,7 @@ dans_ic = abs(prix_mc - prix_bs) <= demi_ic
 
 # Barre du haut
 nav.markdown(f"""<div class="nav">
-  <div class="brand">MONTE<i>·</i>CARLO LAB</div>
+  <div><div class="brand">MONTE<i>·</i>CARLO LAB</div><div class="sous-titre">Pricing d'options européennes par simulation</div></div>
   <div class="chips"><span class="chip"><span class="live"></span>{code} <b>{S0:.2f} {dev}</b></span>
   <span class="chip">{type_option} · K <b>{K:.0f}</b></span><span class="chip">σ <b>{sig_pct:.2f} %</b></span>
   <span class="chip">T <b>{jours} j</b></span><span class="chip">N <b>{N:,}</b></span></div>
