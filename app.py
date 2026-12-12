@@ -12,7 +12,7 @@ VERT, ROUGE, BLEU, GRIS, TEXTE, FOND_CARTE, BORD = "#00E676", "#FF4D6D", "#5AA9F
 
 st.markdown(f"""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;800&family=Inter:wght@400;500;600;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;800&family=Inter:wght@400;500;600;800&family=Instrument+Serif:ital@0;1&display=swap');
 html, body, [class*="css"], .stMarkdown, p, label {{ font-family: 'Inter', sans-serif; }}
 .stApp {{ background: #090D12; }}
 header[data-testid="stHeader"], [data-testid="stToolbar"], #MainMenu, footer, [data-testid="stSidebar"], [data-testid="collapsedControl"] {{ display: none !important; }}
@@ -96,30 +96,44 @@ def style(fig, h=400):
 # =====================================================================
 def svg_trajectoires():
     g = np.random.default_rng(3)
-    n, pas = 70, 140
+    n, pas = 80, 140
     z = g.standard_normal((n, pas))
     chemins = np.exp(np.cumsum(-0.5 * 0.35**2 / pas + 0.35 / np.sqrt(pas) * z, axis=1))
     chemins = np.hstack([np.ones((n, 1)), chemins])
-    lo, hi = np.quantile(chemins, 0.01), np.quantile(chemins, 0.99)
-    W, H = 1200, 420
-    xs = np.linspace(0, W, pas + 1)
+    lo, hi = np.quantile(chemins, 0.01), np.quantile(chemins, 0.995)
+    W, H, XF = 1200, 440, 960
+    yv = lambda v: H - (np.clip(v, lo, hi) - lo) / (hi - lo) * (H - 50) - 25
+    xs = np.linspace(0, XF, pas + 1)
+    K = 1.05
     traits = []
     for i in range(n):
-        y = H - (np.clip(chemins[i], lo, hi) - lo) / (hi - lo) * (H - 40) - 20
+        y = yv(chemins[i])
         pts = " ".join(f"{a:.1f},{b:.1f}" for a, b in zip(xs, y))
-        haut = chemins[i, -1] > 1.05
-        coul = VERT if haut else "#2B3644"
-        op = 0.55 if haut else 0.45
-        traits.append(f'<polyline points="{pts}" fill="none" stroke="{coul}" stroke-width="1.3" '
-                      f'stroke-opacity="{op}" class="tr" style="animation-delay:{(i % 14) * 0.12:.2f}s"/>')
+        haut = chemins[i, -1] > K
+        traits.append(f'<polyline points="{pts}" fill="none" stroke="{VERT if haut else "#2E3A49"}" stroke-width="1.2" '
+                      f'stroke-opacity="{0.6 if haut else 0.5}" class="tr" style="animation-delay:{(i % 16) * 0.1:.2f}s"/>')
+    # histogramme des valeurs finales (beaucoup de tirages)
+    fin = np.exp(-0.5 * 0.35**2 + 0.35 * g.standard_normal(60_000))
+    bords = np.linspace(lo, hi, 38)
+    cpt, _ = np.histogram(fin, bords)
+    larg = 200 * cpt / cpt.max()
+    barres = []
+    for j in range(len(cpt)):
+        y1, y2 = yv(bords[j + 1]), yv(bords[j])
+        c = VERT if bords[j] >= K else "#3A4757"
+        barres.append(f'<rect x="{XF + 14}" y="{y1 + 0.8:.1f}" width="{larg[j]:.1f}" height="{max(y2 - y1 - 1.6, 1):.1f}" '
+                      f'fill="{c}" fill-opacity="{0.85 if bords[j] >= K else 0.6}" rx="1.5" class="bar" '
+                      f'style="animation-delay:{2.2 + j * 0.025:.2f}s"/>')
     moy = chemins.mean(axis=0)
-    y = H - (np.clip(moy, lo, hi) - lo) / (hi - lo) * (H - 40) - 20
-    pts = " ".join(f"{a:.1f},{b:.1f}" for a, b in zip(xs, y))
-    yk = H - (1.05 - lo) / (hi - lo) * (H - 40) - 20
-    return (f'<svg viewBox="0 0 {W} {H}" preserveAspectRatio="none" class="svgtr">'
-            + "".join(traits)
-            + f'<line x1="0" x2="{W}" y1="{yk:.1f}" y2="{yk:.1f}" stroke="{ROUGE}" stroke-width="1.5" stroke-dasharray="6 6" opacity=".8"/>'
-            + f'<polyline points="{pts}" fill="none" stroke="#FFFFFF" stroke-width="2.6" class="tr moy"/></svg>')
+    pm = " ".join(f"{a:.1f},{b:.1f}" for a, b in zip(xs, yv(moy)))
+    yk = yv(K)
+    grille = "".join(f'<line x1="{x}" x2="{x}" y1="0" y2="{H}" stroke="#ffffff" stroke-opacity=".035"/>' for x in range(0, XF + 1, 80))
+    return (f'<svg viewBox="0 0 {W} {H}" preserveAspectRatio="none" class="svgtr">' + grille + "".join(traits)
+            + f'<line x1="{XF + 6}" x2="{XF + 6}" y1="10" y2="{H - 10}" stroke="#ffffff" stroke-opacity=".18"/>'
+            + "".join(barres)
+            + f'<line x1="0" x2="{W}" y1="{yk:.1f}" y2="{yk:.1f}" stroke="{ROUGE}" stroke-width="1.4" stroke-dasharray="6 6" opacity=".85"/>'
+            + f'<text x="{W - 6}" y="{yk - 8:.1f}" text-anchor="end" fill="{ROUGE}" font-family="JetBrains Mono" font-size="13">K</text>'
+            + f'<polyline points="{pm}" fill="none" stroke="#FFFFFF" stroke-width="2.4" class="tr moy"/></svg>')
 
 
 def page_accueil():
@@ -136,7 +150,7 @@ def page_accueil():
 .hero {{ position:relative; margin-top:28px; border:1px solid {BORD}; border-radius:28px; overflow:hidden;
          background: radial-gradient(1200px 500px at 85% -10%, rgba(0,230,118,.10), transparent 60%),
                      radial-gradient(800px 400px at -10% 110%, rgba(90,169,255,.08), transparent 60%), #0B1016; }}
-.hero .svgtr {{ position:absolute; inset:auto 0 0 0; width:100%; height:56%; opacity:.9;
+.hero .svgtr {{ position:absolute; inset:auto 0 0 0; width:100%; height:58%; opacity:.9;
                -webkit-mask-image: linear-gradient(to top, #000 55%, transparent); mask-image: linear-gradient(to top, #000 55%, transparent); }}
 .hero .tr {{ stroke-dasharray: 2600; stroke-dashoffset: 2600; animation: trace 3.2s cubic-bezier(.3,.7,.2,1) forwards; }}
 .hero .moy {{ animation-delay: 1.6s; filter: drop-shadow(0 0 6px rgba(255,255,255,.6)); }}
@@ -144,10 +158,26 @@ def page_accueil():
 .kicker {{ display:inline-flex; align-items:center; gap:10px; font-size:.78rem; letter-spacing:.18em; text-transform:uppercase;
            color:{VERT}; border:1px solid rgba(0,230,118,.35); background:rgba(0,230,118,.06); padding:6px 14px; border-radius:999px; }}
 .kicker::before {{ content:""; width:7px; height:7px; border-radius:50%; background:{VERT}; box-shadow:0 0 12px {VERT}; animation: lueur 2s infinite; }}
-.titre {{ font-family:'Inter',sans-serif; font-weight:800; color:{TEXTE}; font-size:clamp(2.8rem, 6.4vw, 5.6rem);
+.titre {{ font-family:'Inter',sans-serif; font-weight:800; color:{TEXTE}; font-size:clamp(2.6rem, 4.6vw, 4.2rem);
           line-height:1.0; letter-spacing:-.045em; margin:26px 0 18px; }}
-.titre span {{ background: linear-gradient(90deg, {VERT}, #7CFFC4 60%, {BLEU}); -webkit-background-clip:text; background-clip:text; color:transparent; }}
-.accroche {{ color:#AEB9C6; font-size:1.15rem; line-height:1.6; max-width:640px; }}
+.titre span {{ font-family:'Instrument Serif', Georgia, serif; font-style:italic; font-weight:400; letter-spacing:-.02em;
+              background: linear-gradient(90deg, {VERT}, #7CFFC4 55%, {BLEU}); -webkit-background-clip:text; background-clip:text; color:transparent; padding-right:.08em; }}
+@keyframes pousse {{ from {{ transform: scaleX(0); }} to {{ transform: scaleX(1); }} }}
+.hero .bar {{ transform-box: fill-box; transform-origin: left center; transform: scaleX(0); animation: pousse .6s ease-out forwards; }}
+.hero::before {{ content:''; position:absolute; inset:0; pointer-events:none;
+   background-image: linear-gradient(rgba(255,255,255,.03) 1px, transparent 1px); background-size: 100% 44px; }}
+.ticket {{ position:absolute; top:40px; right:34px; width:268px; padding:20px 22px; border-radius:18px;
+   background: rgba(16,22,30,.62); border:1px solid rgba(255,255,255,.09); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+   box-shadow: 0 30px 80px rgba(0,0,0,.45); animation: monte 1s .5s ease both; font-family:'JetBrains Mono',monospace; }}
+.ticket .h {{ display:flex; justify-content:space-between; color:{GRIS}; font-size:.72rem; letter-spacing:.12em; text-transform:uppercase; }}
+.ticket .h i {{ font-style:normal; color:{VERT}; }}
+.ticket .p {{ color:{TEXTE}; font-size:2.3rem; font-weight:800; letter-spacing:-.04em; margin:10px 0 2px; }}
+.ticket .p small {{ font-size:.9rem; color:{GRIS}; font-weight:600; letter-spacing:0; }}
+.ticket .l {{ display:flex; justify-content:space-between; border-top:1px solid rgba(255,255,255,.07); padding-top:10px; margin-top:10px; font-size:.82rem; color:{GRIS}; }}
+.ticket .l b {{ color:{TEXTE}; font-weight:600; }} .ticket .l b.r {{ color:{ROUGE}; }} .ticket .l b.v {{ color:{VERT}; }}
+.hero-txt {{ padding-right: 330px !important; }}
+@media (max-width: 1000px) {{ .ticket {{ display:none; }} .hero-txt {{ padding-right: 24px !important; }} }}
+.accroche {{ color:#AEB9C6; font-size:1.12rem; line-height:1.6; max-width:560px; }}
 .chiffres {{ display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); margin-top:28px; border-top:1px solid {BORD}; border-bottom:1px solid {BORD};
              animation: monte .9s .25s ease both; }}
 .chiffres div {{ padding:22px 0 22px 4px; }}
@@ -173,6 +203,14 @@ div[data-testid="stButton"] button[kind="primary"] p {{ font-weight:800 !importa
 <div class="acc-top"><b>MONTE<i>·</i>CARLO LAB</b><span>ENSA Agadir · Finance et Ingénierie Décisionnelle</span></div>
 <div class="hero">
   {svg_trajectoires()}
+  <div class="ticket">
+    <div class="h"><span>AAPL · Call · K 350</span><i>● live</i></div>
+    <div class="p">22.65<small> ± 0.21 $</small></div>
+    <div class="l"><span>Black-Scholes</span><b class="r">22.72 $</b></div>
+    <div class="l"><span>Marché (Yahoo)</span><b>22.83 $</b></div>
+    <div class="l"><span>Simulations</span><b>100 000</b></div>
+    <div class="l"><span>BS dans l'IC 95 %</span><b class="v">oui</b></div>
+  </div>
   <div class="hero-txt">
     <div class="kicker">Simulation stochastique</div>
     <div class="titre">Le prix d'une option,<br><span>par le hasard.</span></div>
