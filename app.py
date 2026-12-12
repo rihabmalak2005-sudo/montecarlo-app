@@ -209,7 +209,7 @@ with droite:
 # ONGLETS D'ANALYSE
 # =====================================================================
 st.write("")
-t1, t2, t3, t4 = st.tabs(["Distribution et trajectoires", "Réduction de variance", "Option asiatique", "Méthode"])
+t1, t2, t3, t5, t4 = st.tabs(["Distribution et trajectoires", "Réduction de variance", "Option asiatique", "Sensibilités", "Méthode"])
 
 with t1:
     g1, g2 = st.columns(2, gap="large")
@@ -300,6 +300,64 @@ with t3:
     fig5.update_xaxes(title="Jours de bourse")
     fig5.update_yaxes(title=f"Prix ({dev})")
     st.plotly_chart(style(fig5, 340), width="stretch", config=CONFIG)
+
+with t5:
+    # ---------- 1. Prix en fonction de la volatilité ----------
+    M = min(N, 100_000)
+    Zs = Z[:M]
+    sig_grille = np.linspace(0.05, 0.60, 12)
+
+    def prix_bs_sigma(sg):
+        a1 = (np.log(S0 / K) + (r - q + 0.5 * sg**2) * T) / (sg * np.sqrt(T))
+        a2 = a1 - sg * np.sqrt(T)
+        if type_option == "Call":
+            return S0 * np.exp(-q * T) * norm.cdf(a1) - K * disc * norm.cdf(a2)
+        return K * disc * norm.cdf(-a2) - S0 * np.exp(-q * T) * norm.cdf(-a1)
+
+    def prix_mc_sigma(sg):
+        STs = S0 * np.exp((r - q - 0.5 * sg**2) * T + sg * np.sqrt(T) * Zs)
+        return (disc * gain(STs)).mean()
+
+    sig_fin = np.linspace(0.02, 0.62, 120)
+    fig6 = go.Figure()
+    fig6.add_trace(go.Scatter(x=sig_fin * 100, y=[prix_bs_sigma(v) for v in sig_fin], name="Black-Scholes",
+                              line=dict(color=ROUGE, width=2, dash="dot")))
+    fig6.add_trace(go.Scatter(x=sig_grille * 100, y=[prix_mc_sigma(v) for v in sig_grille], name="Monte-Carlo",
+                              mode="markers", marker=dict(size=10, color=VERT)))
+    fig6.add_trace(go.Scatter(x=[sig_pct], y=[prix_mc], name="Paramètres actuels", mode="markers",
+                              marker=dict(size=16, color=TEXTE, symbol="diamond")))
+    fig6.update_layout(title=dict(text="Prix de l'option en fonction de la volatilité", font=dict(color=TEXTE, size=16)))
+    fig6.update_xaxes(title="Volatilité σ (%)")
+    fig6.update_yaxes(title=f"Prix ({dev})")
+    st.plotly_chart(style(fig6, 360).update_layout(legend=dict(x=1, xanchor="right", y=1.12)), width="stretch", config=CONFIG)
+    st.markdown('<p class="note">Plus l\'action est volatile, plus l\'option a de chances de finir loin dans la monnaie, '
+                'donc plus elle coûte cher. C\'est pourquoi le call sur Attijariwafa (σ = 13,66 %) est moins cher que celui sur Apple (σ = 26,92 %).</p>',
+                unsafe_allow_html=True)
+
+    # ---------- 2. Les grecques (méthode trajectorielle) ----------
+    exerce = gains > 0
+    signe = 1 if type_option == "Call" else -1
+    delta_mc = (signe * disc * exerce * ST / S0).mean()
+    vega_mc = (signe * disc * exerce * ST * (np.log(ST / S0) - (r - q + 0.5 * sigma**2) * T) / sigma).mean()
+    delta_bs = np.exp(-q * T) * (norm.cdf(d1) if type_option == "Call" else norm.cdf(d1) - 1)
+    vega_bs = S0 * np.exp(-q * T) * norm.pdf(d1) * np.sqrt(T)
+
+    # ---------- 3. Parité call-put ----------
+    call_mc = (disc * np.maximum(ST - K, 0)).mean()
+    put_mc = (disc * np.maximum(K - ST, 0)).mean()
+    parite = S0 * np.exp(-q * T) - K * disc
+    D = disc * (ST - K)                      # C - P scénario par scénario
+    ic_par = 1.96 * D.std(ddof=1) / np.sqrt(N)
+
+    st.markdown(f"""<div class="cartes">
+<div class="carte"><span>Delta Δ = ∂prix / ∂S₀</span><b>{delta_mc:.4f}</b><em>Black-Scholes : {delta_bs:.4f}</em></div>
+<div class="carte"><span>Vega = ∂prix / ∂σ</span><b>{vega_mc:.2f}</b><em>Black-Scholes : {vega_bs:.2f}</em></div>
+<div class="carte"><span>Parité : C − P (Monte-Carlo)</span><b>{call_mc - put_mc:.2f} <small style="font-size:.5em;color:#7D8A9A">± {ic_par:.2f}</small></b><em>théorie S₀e^(−qT) − Ke^(−rT) = {parite:.3f} ({"dans" if abs(call_mc - put_mc - parite) <= ic_par else "hors de"} l'IC)</em></div>
+</div>""", unsafe_allow_html=True)
+    st.markdown(f'<p class="note">Delta : si S₀ monte de 1 {dev}, le prix de l\'option varie d\'environ {delta_bs:.2f} {dev}. '
+                f'Vega : si σ monte d\'un point (1 %), le prix varie d\'environ {vega_bs / 100:.2f} {dev}. '
+                'Les grecques Monte-Carlo sont calculées par la méthode trajectorielle, en dérivant le gain de chaque scénario.</p>',
+                unsafe_allow_html=True)
 
 with t4:
     m1, m2 = st.columns(2, gap="large")
