@@ -92,6 +92,122 @@ def style(fig, h=400):
 
 
 # =====================================================================
+# PAGE D'ACCUEIL
+# =====================================================================
+def svg_trajectoires():
+    g = np.random.default_rng(3)
+    n, pas = 70, 140
+    z = g.standard_normal((n, pas))
+    chemins = np.exp(np.cumsum(-0.5 * 0.35**2 / pas + 0.35 / np.sqrt(pas) * z, axis=1))
+    chemins = np.hstack([np.ones((n, 1)), chemins])
+    lo, hi = np.quantile(chemins, 0.01), np.quantile(chemins, 0.99)
+    W, H = 1200, 420
+    xs = np.linspace(0, W, pas + 1)
+    traits = []
+    for i in range(n):
+        y = H - (np.clip(chemins[i], lo, hi) - lo) / (hi - lo) * (H - 40) - 20
+        pts = " ".join(f"{a:.1f},{b:.1f}" for a, b in zip(xs, y))
+        haut = chemins[i, -1] > 1.05
+        coul = VERT if haut else "#2B3644"
+        op = 0.55 if haut else 0.45
+        traits.append(f'<polyline points="{pts}" fill="none" stroke="{coul}" stroke-width="1.3" '
+                      f'stroke-opacity="{op}" class="tr" style="animation-delay:{(i % 14) * 0.12:.2f}s"/>')
+    moy = chemins.mean(axis=0)
+    y = H - (np.clip(moy, lo, hi) - lo) / (hi - lo) * (H - 40) - 20
+    pts = " ".join(f"{a:.1f},{b:.1f}" for a, b in zip(xs, y))
+    yk = H - (1.05 - lo) / (hi - lo) * (H - 40) - 20
+    return (f'<svg viewBox="0 0 {W} {H}" preserveAspectRatio="none" class="svgtr">'
+            + "".join(traits)
+            + f'<line x1="0" x2="{W}" y1="{yk:.1f}" y2="{yk:.1f}" stroke="{ROUGE}" stroke-width="1.5" stroke-dasharray="6 6" opacity=".8"/>'
+            + f'<polyline points="{pts}" fill="none" stroke="#FFFFFF" stroke-width="2.6" class="tr moy"/></svg>')
+
+
+def page_accueil():
+    st.markdown(f"""
+<style>
+.block-container {{ max-width: 1180px; padding-top: 2.2rem; }}
+@keyframes trace {{ from {{ stroke-dashoffset: 2600; }} to {{ stroke-dashoffset: 0; }} }}
+@keyframes monte {{ from {{ opacity: 0; transform: translateY(18px); }} to {{ opacity: 1; transform: none; }} }}
+@keyframes lueur {{ 0%,100% {{ opacity: .55; }} 50% {{ opacity: .9; }} }}
+.acc-top {{ display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;
+           font-size:.8rem; letter-spacing:.14em; text-transform:uppercase; color:{GRIS}; }}
+.acc-top b {{ font-family:'JetBrains Mono',monospace; color:{TEXTE}; letter-spacing:-.01em; font-size:1rem; text-transform:none; }}
+.acc-top b i {{ font-style:normal; color:{VERT}; }}
+.hero {{ position:relative; margin-top:28px; border:1px solid {BORD}; border-radius:28px; overflow:hidden;
+         background: radial-gradient(1200px 500px at 85% -10%, rgba(0,230,118,.10), transparent 60%),
+                     radial-gradient(800px 400px at -10% 110%, rgba(90,169,255,.08), transparent 60%), #0B1016; }}
+.hero .svgtr {{ position:absolute; inset:auto 0 0 0; width:100%; height:56%; opacity:.9;
+               -webkit-mask-image: linear-gradient(to top, #000 55%, transparent); mask-image: linear-gradient(to top, #000 55%, transparent); }}
+.hero .tr {{ stroke-dasharray: 2600; stroke-dashoffset: 2600; animation: trace 3.2s cubic-bezier(.3,.7,.2,1) forwards; }}
+.hero .moy {{ animation-delay: 1.6s; filter: drop-shadow(0 0 6px rgba(255,255,255,.6)); }}
+.hero-txt {{ position:relative; padding:46px 64px 200px; animation: monte .9s ease both; }}
+.kicker {{ display:inline-flex; align-items:center; gap:10px; font-size:.78rem; letter-spacing:.18em; text-transform:uppercase;
+           color:{VERT}; border:1px solid rgba(0,230,118,.35); background:rgba(0,230,118,.06); padding:6px 14px; border-radius:999px; }}
+.kicker::before {{ content:""; width:7px; height:7px; border-radius:50%; background:{VERT}; box-shadow:0 0 12px {VERT}; animation: lueur 2s infinite; }}
+.titre {{ font-family:'Inter',sans-serif; font-weight:800; color:{TEXTE}; font-size:clamp(2.8rem, 6.4vw, 5.6rem);
+          line-height:1.0; letter-spacing:-.045em; margin:26px 0 18px; }}
+.titre span {{ background: linear-gradient(90deg, {VERT}, #7CFFC4 60%, {BLEU}); -webkit-background-clip:text; background-clip:text; color:transparent; }}
+.accroche {{ color:#AEB9C6; font-size:1.15rem; line-height:1.6; max-width:640px; }}
+.chiffres {{ display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); margin-top:28px; border-top:1px solid {BORD}; border-bottom:1px solid {BORD};
+             animation: monte .9s .25s ease both; }}
+.chiffres div {{ padding:22px 0 22px 4px; }}
+.chiffres div + div {{ border-left:1px solid {BORD}; padding-left:24px; }}
+.chiffres b {{ display:block; font-family:'JetBrains Mono',monospace; font-size:1.9rem; color:{TEXTE}; letter-spacing:-.03em; }}
+.chiffres span {{ color:{GRIS}; font-size:.88rem; }}
+.credits {{ display:flex; justify-content:space-between; flex-wrap:wrap; gap:16px; margin-top:30px; color:{GRIS}; font-size:.9rem;
+            animation: monte .9s .4s ease both; }}
+.credits b {{ color:{TEXTE}; font-weight:600; }}
+div[data-testid="stButton"] button[kind="primary"], button[data-testid="stBaseButton-primary"] {{
+    background: {VERT} !important; color:#04130B !important; border:none !important; border-radius:999px !important;
+    padding: 16px 26px !important; white-space: nowrap; font-weight:800 !important; font-size:1.05rem !important; letter-spacing:.01em;
+    box-shadow: 0 10px 40px rgba(0,230,118,.35), 0 0 0 1px rgba(0,230,118,.5) inset; transition: transform .15s ease, box-shadow .15s ease; }}
+div[data-testid="stButton"] button[kind="primary"]:hover, button[data-testid="stBaseButton-primary"]:hover {{
+    transform: translateY(-2px); box-shadow: 0 16px 50px rgba(0,230,118,.5); }}
+div[data-testid="stButton"] button[kind="primary"] p {{ font-weight:800 !important; font-size:1.05rem !important; }}
+@media (max-width: 700px) {{
+  .hero-txt {{ padding:36px 24px 220px; }}
+  .chiffres {{ grid-template-columns:repeat(2, minmax(0,1fr)); }}
+  .chiffres div:nth-child(3) {{ border-left:none; padding-left:4px; }}
+}}
+</style>
+<div class="acc-top"><b>MONTE<i>·</i>CARLO LAB</b><span>ENSA Agadir · Finance et Ingénierie Décisionnelle</span></div>
+<div class="hero">
+  {svg_trajectoires()}
+  <div class="hero-txt">
+    <div class="kicker">Simulation stochastique</div>
+    <div class="titre">Le prix d'une option,<br><span>par le hasard.</span></div>
+    <div class="accroche">Un million de futurs possibles pour une action, simulés en une seconde.
+    Leur moyenne donne le prix de l'option, son intervalle de confiance et la preuve
+    qu'il rejoint la formule de Black-Scholes.</div>
+  </div>
+</div>
+""", unsafe_allow_html=True)
+    st.write("")
+    c1, c2, c3 = st.columns([1, 1.25, 1])
+    with c2:
+        if st.button("Entrer dans l'application  →", type="primary", width="stretch"):
+            st.session_state.entree = True
+            st.rerun()
+    st.markdown("""<div class="chiffres">
+  <div><b>10⁶</b><span>trajectoires simulées</span></div>
+  <div><b>2</b><span>actions : Apple et Attijariwafa</span></div>
+  <div><b>× 3 000</b><span>gain de variance (option asiatique)</span></div>
+  <div><b>5</b><span>analyses interactives</span></div>
+</div>
+<div class="credits">
+  <span>Réalisé par <b>Rihab MOUNSIF</b></span>
+  <span>Encadré par <b>Pr. B. EL ASRI</b></span>
+  <span>Année universitaire <b>2026 – 2027</b></span>
+</div>""", unsafe_allow_html=True)
+
+
+if "entree" not in st.session_state:
+    st.session_state.entree = False
+if not st.session_state.entree:
+    page_accueil()
+    st.stop()
+
+# =====================================================================
 # MISE EN PAGE : réglages à gauche, résultat à droite
 # =====================================================================
 nav = st.empty()
@@ -377,5 +493,8 @@ $$\hat C_N \pm 1{,}96\,\frac{s_N}{\sqrt N}$$
 
 **4. Comparer** au prix exact de Black-Scholes, puis au prix du marché.
 """)
-    st.markdown('<p class="note">Projet « La méthode de Monte-Carlo » : chapitres 9 (pricing) et 10 (réduction de variance) du rapport.</p>',
-                unsafe_allow_html=True)
+
+st.write("")
+if st.button("← Retour à la page d'accueil"):
+    st.session_state.entree = False
+    st.rerun()
