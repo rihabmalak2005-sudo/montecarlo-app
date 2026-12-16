@@ -334,9 +334,9 @@ with droite:
 
     if code == "AAPL" and abs(S0 - 352.27) < 1e-9 and K == 350 and jours == 100:
         marche = ("<b>Marché réel (Yahoo, 9 déc. 2026) : 22,83 $</b>, fourchette 22,45 – 23,20. "
-                  "Avec σ = 27,07 % (volatilité implicite), Monte-Carlo retrouve ce prix."
+                  "Le petit écart avec Monte-Carlo vient surtout de la volatilité utilisée : ici, la volatilité historique."
                   if type_option == "Call" else
-                  "<b>Marché réel (Yahoo, 9 déc. 2026) : 16,48 $</b>, fourchette 16,25 – 16,70. Volatilité implicite : 26,50 %.")
+                  "<b>Marché réel (Yahoo, 9 déc. 2026) : 16,48 $</b>, fourchette 16,25 – 16,70.")
         st.markdown(f'<div class="marche">{marche}</div>', unsafe_allow_html=True)
     elif code == "ATW":
         st.markdown('<div class="marche"><b>Pas de marché d\'options à la Bourse de Casablanca.</b> Aucun prix ne peut être lu : '
@@ -488,15 +488,7 @@ with t5:
                 'donc plus elle coûte cher. C\'est pourquoi le call sur Attijariwafa (σ = 13,66 %) est moins cher que celui sur Apple (σ = 26,92 %).</p>',
                 unsafe_allow_html=True)
 
-    # ---------- 2. Les grecques (méthode trajectorielle) ----------
-    exerce = gains > 0
-    signe = 1 if type_option == "Call" else -1
-    delta_mc = (signe * disc * exerce * ST / S0).mean()
-    vega_mc = (signe * disc * exerce * ST * (np.log(ST / S0) - (r - q + 0.5 * sigma**2) * T) / sigma).mean()
-    delta_bs = np.exp(-q * T) * (norm.cdf(d1) if type_option == "Call" else norm.cdf(d1) - 1)
-    vega_bs = S0 * np.exp(-q * T) * norm.pdf(d1) * np.sqrt(T)
-
-    # ---------- 3. Parité call-put ----------
+    # ---------- 2. Parité call-put ----------
     call_mc = (disc * np.maximum(ST - K, 0)).mean()
     put_mc = (disc * np.maximum(K - ST, 0)).mean()
     parite = S0 * np.exp(-q * T) - K * disc
@@ -504,13 +496,10 @@ with t5:
     ic_par = 1.96 * D.std(ddof=1) / np.sqrt(N)
 
     st.markdown(f"""<div class="cartes">
-<div class="carte"><span>Delta Δ = ∂prix / ∂S₀</span><b>{delta_mc:.4f}</b><em>Black-Scholes : {delta_bs:.4f}</em></div>
-<div class="carte"><span>Vega = ∂prix / ∂σ</span><b>{vega_mc:.2f}</b><em>Black-Scholes : {vega_bs:.2f}</em></div>
 <div class="carte"><span>Parité : C − P (Monte-Carlo)</span><b>{call_mc - put_mc:.2f} <small style="font-size:.5em;color:#7D8A9A">± {ic_par:.2f}</small></b><em>théorie S₀e^(−qT) − Ke^(−rT) = {parite:.3f} ({"dans" if abs(call_mc - put_mc - parite) <= ic_par else "hors de"} l'IC)</em></div>
 </div>""", unsafe_allow_html=True)
-    st.markdown(f'<p class="note">Delta : si S₀ monte de 1 {dev}, le prix de l\'option varie d\'environ {delta_bs:.2f} {dev}. '
-                f'Vega : si σ monte d\'un point (1 %), le prix varie d\'environ {vega_bs / 100:.2f} {dev}. '
-                'Les grecques Monte-Carlo sont calculées par la méthode trajectorielle, en dérivant le gain de chaque scénario.</p>',
+    st.markdown('<p class="note">Parité call-put : sans arbitrage, C − P = S₀e^(−qT) − Ke^(−rT). '
+                'Avec les mêmes tirages, la différence simulée doit retrouver cette valeur : c\'est un test de cohérence des prix simulés.</p>',
                 unsafe_allow_html=True)
 
 with t4:
