@@ -363,7 +363,7 @@ with droite:
 # ONGLETS D'ANALYSE
 # =====================================================================
 st.write("")
-t1, t2, t3, t5, t4 = st.tabs(["Distribution et trajectoires", "Réduction de variance", "Option asiatique", "Sensibilités", "Méthode"])
+t1, t2, t3, t5, t6, t7, t4 = st.tabs(["Distribution et trajectoires", "Réduction de variance", "Option asiatique", "Sensibilités", "Lois de probabilité", "Mouvement brownien", "Méthode"])
 
 with t1:
     g1, g2 = st.columns(2, gap="large")
@@ -501,6 +501,104 @@ with t5:
     st.markdown('<p class="note">Parité call-put : sans arbitrage, C − P = S₀e^(−qT) − Ke^(−rT). '
                 'Avec les mêmes tirages, la différence simulée doit retrouver cette valeur : c\'est un test de cohérence des prix simulés.</p>',
                 unsafe_allow_html=True)
+
+with t6:
+    st.markdown('<p class="note">On simule une loi à partir de nombres uniformes, puis on compare les fréquences simulées à la théorie.</p>', unsafe_allow_html=True)
+    l1, l2 = st.columns([1, 1], gap="large")
+    with l1:
+        loi = st.selectbox("Loi", ["Binomiale B(20 ; 0,4)", "Poisson P(5)", "Géométrique G(0,25)", "Log-normale (μ = 0,05 ; σ = 0,20)"])
+    with l2:
+        n_loi = st.select_slider("Nombre de tirages N", options=[100, 1_000, 10_000, 100_000], value=10_000)
+    gl = np.random.default_rng(42)
+    U = gl.random(n_loi)
+    if loi.startswith("Binomiale"):
+        n_b, p_b = 20, 0.4
+        Xl = (gl.random((n_loi, n_b)) <= p_b).sum(axis=1)
+        k = np.arange(0, n_b + 1)
+        from scipy.stats import binom
+        pk = binom.pmf(k, n_b, p_b); m_th, v_th = n_b * p_b, n_b * p_b * (1 - p_b)
+        methode = "Somme de 20 Bernoulli : on compte les U ≤ 0,4."
+    elif loi.startswith("Poisson"):
+        lam = 5.0
+        k = np.arange(0, 21)
+        from scipy.stats import poisson
+        pk = poisson.pmf(k, lam)
+        Xl = np.searchsorted(np.cumsum(pk), U)
+        m_th, v_th = lam, lam
+        methode = "Inversion discrète : on cumule P(0), P(1), … jusqu'à dépasser U."
+    elif loi.startswith("Géométrique"):
+        p_g = 0.25
+        Xl = np.ceil(np.log(U) / np.log(1 - p_g)).astype(int)
+        k = np.arange(1, 26)
+        pk = (1 - p_g) ** (k - 1) * p_g; m_th, v_th = 1 / p_g, (1 - p_g) / p_g**2
+        methode = "Inversion : X = ⌈ln U / ln(1 − p)⌉, un seul U par tirage."
+    else:
+        mu_l, s_l = 0.05, 0.20
+        Xl = np.exp(mu_l + s_l * gl.standard_normal(n_loi))
+        m_th, v_th = np.exp(mu_l + s_l**2 / 2), (np.exp(s_l**2) - 1) * np.exp(2 * mu_l + s_l**2)
+        methode = "Invariance : X = exp(μ + σZ), avec Z normale (Box-Muller)."
+    st.markdown('<div class="cartes">'
+                f'<div class="carte"><span>Moyenne simulée</span><b>{Xl.mean():.4f}</b><em>théorie : {m_th:.4f}</em></div>'
+                f'<div class="carte"><span>Variance simulée</span><b>{Xl.var():.4f}</b><em>théorie : {v_th:.4f}</em></div>'
+                f'<div class="carte accent"><span>Méthode</span><em style="font-size:.95rem;color:{TEXTE}">{methode}</em></div>'
+                '</div>', unsafe_allow_html=True)
+    fig_l = go.Figure()
+    if loi.startswith("Log"):
+        fig_l.add_trace(go.Histogram(x=Xl, histnorm="probability density", nbinsx=60, marker_color="#2A3646", name="Simulation"))
+        xs = np.linspace(Xl.min(), Xl.max(), 300)
+        dens = np.exp(-(np.log(xs) - mu_l) ** 2 / (2 * s_l**2)) / (xs * s_l * np.sqrt(2 * np.pi))
+        fig_l.add_trace(go.Scatter(x=xs, y=dens, mode="lines", line=dict(color=VERT, width=3), name="Densité théorique"))
+        fig_l.update_xaxes(title="x")
+    else:
+        freq = np.array([(Xl == kk).mean() for kk in k])
+        fig_l.add_trace(go.Bar(x=k, y=freq, marker_color="#2A3646", name="Fréquence simulée"))
+        fig_l.add_trace(go.Scatter(x=k, y=pk, mode="markers", marker=dict(color=VERT, size=10), name="Probabilité théorique"))
+        fig_l.update_xaxes(title="k")
+    fig_l.update_layout(title=dict(text=loi, font=dict(color=TEXTE, size=16)), bargap=0.15)
+    st.plotly_chart(style(fig_l, 380).update_layout(legend=dict(x=1, xanchor="right", y=1.12)), width="stretch", config=CONFIG)
+    st.markdown('<p class="note">Augmentez N : les barres collent de plus en plus aux points verts (loi des grands nombres).</p>', unsafe_allow_html=True)
+
+with t7:
+    b1, b2 = st.columns(2, gap="large")
+    with b1:
+        n_traj = st.slider("Nombre de trajectoires", 5, 50, 15)
+    with b2:
+        s_obs = st.slider("Date d'observation s (pour la prévision)", 0.1, 0.9, 0.5, 0.1)
+    gb = np.random.default_rng(42)
+    n_pb = 500
+    tb = np.linspace(0, 1, n_pb + 1)
+    dB = np.sqrt(1 / n_pb) * gb.standard_normal((5_000, n_pb))
+    Bb = np.hstack([np.zeros((5_000, 1)), np.cumsum(dB, axis=1)])
+    var_t = Bb.var(axis=0)
+    k_s = int(round(s_obs * n_pb))
+    suites = Bb[0, k_s] + np.hstack([np.zeros((300, 1)), np.cumsum(np.sqrt(1 / n_pb) * gb.standard_normal((300, n_pb - k_s)), axis=1)])
+    st.markdown('<div class="cartes">'
+                f'<div class="carte"><span>Variance de B(1), 5 000 trajectoires</span><b>{var_t[-1]:.3f}</b><em>théorie : 1</em></div>'
+                f'<div class="carte"><span>Valeur observée B(s)</span><b>{Bb[0, k_s]:.3f}</b><em>s = {s_obs:.1f}</em></div>'
+                f'<div class="carte accent"><span>Moyenne des 300 suites en t = 1</span><b>{suites[:, -1].mean():.3f}</b><em>E[B(1) | B(s)] = B(s)</em></div>'
+                '</div>', unsafe_allow_html=True)
+    c1b, c2b = st.columns(2, gap="large")
+    with c1b:
+        fig_b = go.Figure()
+        for i in range(n_traj):
+            fig_b.add_trace(go.Scatter(x=tb, y=Bb[i], mode="lines", showlegend=False, hoverinfo="skip", line=dict(width=1.1, color="#3A4757")))
+        fig_b.add_trace(go.Scatter(x=tb, y=1.96 * np.sqrt(tb), mode="lines", line=dict(color=VERT, dash="dot", width=2), name="± 1,96 √t", showlegend=False))
+        fig_b.add_trace(go.Scatter(x=tb, y=-1.96 * np.sqrt(tb), mode="lines", line=dict(color=VERT, dash="dot", width=2), showlegend=False))
+        fig_b.update_layout(title=dict(text="Trajectoires du mouvement brownien", font=dict(color=TEXTE, size=16)))
+        fig_b.update_xaxes(title="t")
+        st.plotly_chart(style(fig_b, 380), width="stretch", config=CONFIG)
+    with c2b:
+        fig_e = go.Figure()
+        ts = tb[k_s:]
+        for i in range(60):
+            fig_e.add_trace(go.Scatter(x=ts, y=suites[i], mode="lines", showlegend=False, hoverinfo="skip", line=dict(width=0.8, color="#2A3646")))
+        fig_e.add_trace(go.Scatter(x=tb[:k_s + 1], y=Bb[0, :k_s + 1], mode="lines", line=dict(color=TEXTE, width=2.5), name="Trajectoire observée"))
+        fig_e.add_trace(go.Scatter(x=ts, y=suites.mean(axis=0), mode="lines", line=dict(color=VERT, width=3), name="Moyenne des suites"))
+        fig_e.update_layout(title=dict(text="Meilleure prévision : E[B(t) | B(s)] = B(s)", font=dict(color=TEXTE, size=16)))
+        fig_e.update_xaxes(title="t")
+        st.plotly_chart(style(fig_e, 400).update_layout(legend=dict(x=0, y=-0.18, orientation="h")), width="stretch", config=CONFIG)
+    st.markdown('<p class="note">À gauche : les trajectoires s\'écartent de plus en plus, car la variance de B(t) vaut t (pointillés verts : ± 1,96 √t, où se trouvent 95 % des valeurs). '
+                'À droite : après la date s, la moyenne des suites possibles reste égale à la valeur observée B(s).</p>', unsafe_allow_html=True)
 
 with t4:
     m1, m2 = st.columns(2, gap="large")
